@@ -28,7 +28,9 @@ jobs:
             echo "V3_PAT secret is not configured yet; skipping."
             exit 0
           fi
-          TAG=$(curl -fsSL "https://api.github.com/repos/$UPSTREAM/releases/latest" | jq -r .tag_name)
+          REL=$(curl -fsSL "https://api.github.com/repos/$UPSTREAM/releases/latest")
+          TAG=$(echo "$REL" | jq -r .tag_name)
+          PUB=$(echo "$REL" | jq -r .published_at)
           if [ -z "$TAG" ] || [ "$TAG" = "null" ]; then
             echo "No upstream release tag."
             exit 0
@@ -40,6 +42,12 @@ jobs:
           elif [ "$TAG" = "$LAST" ]; then
             echo "Already built; nothing to do."
             exit 0
+          else
+            LAST_RUN=$(gh run list -R "$TARGET" --workflow build-v3.yml --limit 1 --json createdAt -q '.[0].createdAt' 2>/dev/null || true)
+            if [ -n "$LAST_RUN" ] && [[ "$LAST_RUN" > "$PUB" ]]; then
+              echo "A build was already attempted after upstream $PUB (latest run $LAST_RUN); will not re-dispatch."
+              exit 0
+            fi
           fi
           gh workflow run build-v3.yml -R "$TARGET" --ref v3-auth
           echo "Dispatched V3 build for $TAG."
