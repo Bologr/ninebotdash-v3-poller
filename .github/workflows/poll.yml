@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '*/5 * * * *'
   workflow_dispatch:
+    inputs:
+      force:
+        description: "Dispatch even if the latest release already has this upstream tag"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -30,7 +35,9 @@ jobs:
           fi
           LAST=$(gh api "repos/$TARGET/releases/latest" --jq .body 2>/dev/null | sed -n 's/^UPSTREAM_TAG=//p' | head -1)
           echo "upstream=$TAG last_built=$LAST"
-          if [ "$TAG" = "$LAST" ]; then
+          if [ "${{ inputs.force }}" = "true" ]; then
+            echo "Force dispatch requested."
+          elif [ "$TAG" = "$LAST" ]; then
             echo "Already built; nothing to do."
             exit 0
           fi
