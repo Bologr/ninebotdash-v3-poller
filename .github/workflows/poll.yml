@@ -1,0 +1,38 @@
+name: Poll NinebotDash upstream
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check upstream and dispatch V3 build
+        env:
+          GH_TOKEN: ${{ secrets.V3_PAT }}
+          UPSTREAM: zyfzsi/NinebotDash
+          TARGET: Bologr/NinebotDash-V3
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "V3_PAT secret is not configured yet; skipping."
+            exit 0
+          fi
+          TAG=$(curl -fsSL "https://api.github.com/repos/$UPSTREAM/releases/latest" | jq -r .tag_name)
+          if [ -z "$TAG" ] || [ "$TAG" = "null" ]; then
+            echo "No upstream release tag."
+            exit 0
+          fi
+          LAST=$(gh api "repos/$TARGET/releases/latest" --jq .body 2>/dev/null | sed -n 's/^UPSTREAM_TAG=//p' | head -1)
+          echo "upstream=$TAG last_built=$LAST"
+          if [ "$TAG" = "$LAST" ]; then
+            echo "Already built; nothing to do."
+            exit 0
+          fi
+          gh workflow run build-v3.yml -R "$TARGET" --ref v3-auth
+          echo "Dispatched V3 build for $TAG."
